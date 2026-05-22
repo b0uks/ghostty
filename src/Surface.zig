@@ -1776,6 +1776,27 @@ pub fn updateConfig(
         break :font_size size;
     });
 
+    // If the terminal has an OSC 11 background color override that no longer
+    // matches the new config background, clear it so the renderer uses the
+    // updated config color. This happens when a light/dark theme auto-switch
+    // changes the config background after the terminal has set its own color
+    // via OSC 11 (e.g., a shell startup script like pastel.sh).
+    {
+        self.renderer_state.mutex.lock();
+        defer self.renderer_state.mutex.unlock();
+        const t = self.renderer_state.terminal;
+        if (t.colors.background.override) |override| {
+            if (!std.meta.eql(override, config.background.toTerminalRGB())) {
+                t.colors.background.override = null;
+            }
+        }
+        if (t.colors.foreground.override) |override| {
+            if (!std.meta.eql(override, config.foreground.toTerminalRGB())) {
+                t.colors.foreground.override = null;
+            }
+        }
+    }
+
     // We need to store our configs in a heap-allocated pointer so that
     // our messages aren't huge.
     var renderer_message = try rendererpkg.Message.initChangeConfig(self.alloc, config);
